@@ -6,7 +6,7 @@ from textwrap import dedent
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
-from .ical import CalendarManager
+from .ical import CalendarManager, NoSuchEventException
 from .models import CreateEventRequest, UpdateEventRequest
 
 mcp = FastMCP("Calendar")
@@ -195,6 +195,37 @@ async def update_event(event_id: str, update_event_request: UpdateEventRequest) 
 
     except Exception as e:
         return f"Error updating event: {str(e)}"
+
+
+@mcp.tool()
+async def delete_event(event_id: str) -> str:
+    """Delete a calendar event by its identifier.
+
+    WARNING: Deletion is permanent and cannot be undone. Before using this tool:
+    1. ALWAYS confirm with the user which event they want to delete, by title and date.
+    2. Resolve the event first (e.g. via list_events) so you are certain of the event_id.
+    3. For recurring events, note this removes this and all future occurrences.
+
+    Args:
+        event_id: Unique identifier of the event to delete
+    """
+    logger.info(f"Incoming Delete Event Request for ID: {event_id}")
+    try:
+        manager = get_calendar_manager()
+
+        # Resolve the event first so we can report what was deleted (and fail clearly if it's gone).
+        existing = manager.find_event_by_id(event_id)
+        if not existing:
+            return f"Failed to delete event. Event with ID {event_id} not found."
+
+        title = existing.title
+        manager.delete_event(event_id)
+        return f"Successfully deleted event: {title} (ID: {event_id})"
+
+    except NoSuchEventException:
+        return f"Event with ID {event_id} not found."
+    except Exception as e:
+        return f"Error deleting event: {str(e)}"
 
 
 def main():
